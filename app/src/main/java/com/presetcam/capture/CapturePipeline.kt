@@ -10,6 +10,8 @@ import com.presetcam.bridge.NativeBridge as Native
 import com.presetcam.camera.CaptureRequestSnapshot
 import com.presetcam.camera.CapturedImage
 import com.presetcam.camera.RawFrameConsumer
+import java.io.IOException
+import java.time.Duration
 import java.util.concurrent.Executors
 import java.util.concurrent.Semaphore
 
@@ -42,11 +44,18 @@ class CapturePipeline(context: Context, private val saved: (SavedPhotoResult)->U
         }
     }
     private fun encode(image: Image,s: CaptureRequestSnapshot): ByteArray? {
-        if (Build.VERSION.SDK_INT>=33) {
-            image.fence.use { check(it.await(java.time.Duration.ofSeconds(2))) { "Camera chưa ghi xong frame" } }
-        }
         val crop=image.cropRect.let { intArrayOf(it.left,it.top,it.right,it.bottom) }
-        val hw=try { image.hardwareBuffer } catch (_: RuntimeException) { null }
+        val readyForGpu = if (Build.VERSION.SDK_INT >= 33) {
+            try {
+                image.fence.use { fence -> !fence.isValid || fence.await(Duration.ofSeconds(2)) }
+            } catch (e: IOException) {
+                Log.w("PresetCam", "Could not read image acquire fence", e)
+                false
+            }
+        } else true
+        val hw = if (readyForGpu) {
+            try { image.hardwareBuffer } catch (_: RuntimeException) { null }
+        } else null
         val rotation=s.rotationDegrees
         if (hw!=null) {
             val jpeg=try {
@@ -55,6 +64,7 @@ class CapturePipeline(context: Context, private val saved: (SavedPhotoResult)->U
             } finally { hw.close() }
             if (jpeg!=null) return jpeg
         }
+        // ImageReader synchronizes CPU plane access with the producer's acquire fence.
         val (y,u,v)=image.planes
         val dataSpace=if (Build.VERSION.SDK_INT>=33) image.dataSpace else 0
         return Native.nativeProcessCaptureYuvPlanes(engine,y.buffer.slice(),u.buffer.slice(),v.buffer.slice(),

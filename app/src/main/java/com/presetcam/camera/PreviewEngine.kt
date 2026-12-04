@@ -95,6 +95,7 @@ internal class PreviewEngine(context: Context, private val failure: (String)->Un
         N.nativeRendererSetPreset(handle, path)
     }
     fun prefetch(paths: Array<String>) = N.nativeRendererPrefetchPresets(handle, paths)
+    fun previewTiles(paths: Array<String>, bounds: IntArray) = N.nativeRendererSetPreviewTiles(handle, paths, bounds)
     fun live(amount: Float, ev: Float, temp: Float, aspect: Int, before: Boolean) {
         intensity = amount
         exposure = ev

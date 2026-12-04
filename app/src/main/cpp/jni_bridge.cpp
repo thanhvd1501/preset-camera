@@ -283,6 +283,26 @@ JNIEXPORT void JNICALL Java_com_presetcam_bridge_NativeBridge_nativeRendererPref
         call.ptr->worker.preset(std::move(value),true);
     }
 }
+JNIEXPORT void JNICALL Java_com_presetcam_bridge_NativeBridge_nativeRendererSetPreviewTiles(
+        JNIEnv* env,jobject,jlong handle,jobjectArray paths,jintArray bounds) {
+    PreviewCall call(handle);
+    if (!call.ptr || !paths || !bounds) return;
+    int count=env->GetArrayLength(paths);
+    int length=env->GetArrayLength(bounds);
+    if (length!=2+4LL*count) return;
+    std::vector<jint> rects(length);
+    env->GetIntArrayRegion(bounds,0,length,rects.data());
+    if (env->ExceptionCheck() || rects[1]<rects[0]) return;
+    std::vector<PreviewTile> tiles(count);
+    for (int i=0;i<count;++i) {
+        auto& tile=tiles[i];
+        if (!stringAt(env,paths,i,tile.path)) return;
+        auto rect=rects.data()+2+4*i;
+        tile.x=rect[0]; tile.top=rect[1]; tile.width=rect[2]; tile.height=rect[3];
+        if (tile.width<=0 || tile.height<=0) return;
+    }
+    call.ptr->worker.previewTiles(std::move(tiles),rects[0],rects[1]);
+}
 JNIEXPORT void JNICALL Java_com_presetcam_bridge_NativeBridge_nativeRendererSetParams(
         JNIEnv*,jobject,jlong handle,jfloat intensity,jfloat ev,jfloat temp,jint aspect,
         jboolean mirror,jboolean before) {

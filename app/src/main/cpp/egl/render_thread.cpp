@@ -92,6 +92,7 @@ void RenderThread::run() {
     if (egl_.current() && !egl_.lost()) {
         glDeleteTextures(1,&oes_);
         lut_.destroy();
+        for (const auto& tile : tiles_) glDeleteTextures(1,&tile.texture);
         glDeleteProgram(program_);
     }
     egl_.detach();
@@ -160,6 +161,26 @@ void RenderThread::preset(std::string path,bool prefetch) {
         else { lut_.select(path); redraw(); }
     });
 }
+void RenderThread::previewTiles(std::vector<PreviewTile> tiles,int clipLeft,int clipRight) {
+    post([this,tiles=std::move(tiles),clipLeft,clipRight]() mutable {
+        if (!egl_.current() || egl_.lost()) return;
+        for (auto& tile : tiles) {
+            if (tile.path.empty()) continue;
+            auto old=std::find_if(tiles_.begin(),tiles_.end(),[&](const auto& entry) {
+                return entry.path==tile.path && entry.texture;
+            });
+            if (old!=tiles_.end()) {
+                tile.texture=std::exchange(old->texture,0);
+                tile.header=old->header;
+            } else tile.texture=loadPreviewLut(tile.path,tile.header);
+        }
+        for (const auto& old : tiles_) if (old.texture) glDeleteTextures(1,&old.texture);
+        tiles_=std::move(tiles);
+        clipLeft_=clipLeft;
+        clipRight_=clipRight;
+        redraw();
+    });
+}
 void RenderThread::publishMap(const FocusMap& map) {
     if (map==previousMap_) return;
     previousMap_=map;
@@ -200,7 +221,6 @@ void RenderThread::renderFrame(bool acquire,bool force) {
     float aspect=targetAspect(mode_.load(),height>width);
     int vw=std::max(1,int(std::min(float(width),height*aspect)));
     int vh=std::max(1,int(std::min(float(height),width/aspect)));
-    glViewport((width-vw)/2,(height-vh)/2,vw,vh);
     glClearColor(0,0,0,1);
     glClear(GL_COLOR_BUFFER_BIT);
     const float* transform=matrix_;
@@ -228,24 +248,41 @@ void RenderThread::renderFrame(bool acquire,bool force) {
     float sy=std::hypot(sourceWidth_*transform[4],sourceHeight_*transform[5]);
     auto crop=centerCrop(sy>0 && sx>0 ? sx/sy : aspect,aspect,mirror_.load());
     bool before=before_.load();
-    const auto& h=lut_.header();
     const auto& u=uniforms_;
     glBindTexture(GL_TEXTURE_EXTERNAL_OES,oes_);
     glActiveTexture(GL_TEXTURE1);
-    glBindTexture(GL_TEXTURE_3D,lut_.texture());
     glUniformMatrix4fv(u.matrix,1,GL_FALSE,transform);
-    glUniform2f(u.crop,crop.x,crop.y);
-    glUniform1f(u.aspect,aspect);
-    glUniform1f(u.intensity,before || lut_.identity() ? 0.f : intensity_.load());
     glUniform1f(u.ev,before ? 0.f : ev_.load());
     glUniform1f(u.temp,before ? 0.f : temp_.load());
-    bool tone=h.flags&PLUT_FLAG_TONE_APPROX;
-    glUniform2f(u.tone,tone ? h.highlightsApprox : 0.f,tone ? h.shadowsApprox : 0.f);
-    glUniform2f(u.vignette,h.flags&PLUT_FLAG_VIGNETTE ? h.vignetteAmount : 0.f,h.vignetteMidpoint);
-    glUniform2f(u.grain,h.flags&PLUT_FLAG_GRAIN ? h.grainAmount : 0.f,h.grainSize);
     glUniform1ui(u.seed,seed_);
-    glUniform2i(u.origin,(width-vw)/2,(height-vh)/2);
-    glDrawArrays(GL_TRIANGLES,0,3);
+    auto draw=[&](int x,int y,int w,int h,float ratio,Crop uv,GLuint texture,const PlutHeader& p,float amount) {
+        glViewport(x,y,w,h);
+        glBindTexture(GL_TEXTURE_3D,texture);
+        glUniform2i(u.origin,x,y);
+        glUniform2f(u.crop,uv.x,uv.y);
+        glUniform1f(u.aspect,ratio);
+        glUniform1f(u.intensity,amount);
+        bool tone=p.flags&PLUT_FLAG_TONE_APPROX;
+        glUniform2f(u.tone,tone ? p.highlightsApprox : 0.f,tone ? p.shadowsApprox : 0.f);
+        glUniform2f(u.vignette,p.flags&PLUT_FLAG_VIGNETTE ? p.vignetteAmount : 0.f,p.vignetteMidpoint);
+        glUniform2f(u.grain,p.flags&PLUT_FLAG_GRAIN ? p.grainAmount : 0.f,p.grainSize);
+        glDrawArrays(GL_TRIANGLES,0,3);
+    };
+    draw((width-vw)/2,(height-vh)/2,vw,vh,aspect,crop,lut_.texture(),lut_.header(),
+         before || lut_.identity() ? 0.f : intensity_.load());
+    if (!tiles_.empty()) {
+        glEnable(GL_SCISSOR_TEST);
+        glScissor(clipLeft_,0,clipRight_-clipLeft_,height);
+        glUniform1f(u.ev,ev_.load());
+        glUniform1f(u.temp,temp_.load());
+        for (const auto& tile : tiles_) {
+            float ratio=float(tile.width)/tile.height;
+            auto uv=centerCrop(sy>0 && sx>0 ? sx/sy : ratio,ratio,mirror_.load());
+            draw(tile.x,height-tile.top-tile.height,tile.width,tile.height,ratio,uv,
+                 tile.texture ? tile.texture : lut_.texture(),tile.header,tile.texture ? 1.f : 0.f);
+        }
+        glDisable(GL_SCISSOR_TEST);
+    }
     if (!egl_.present() || rotation<0) { publishMap({}); return; }
     // Cache the actual displayed viewport and uTexMatrix * centerCrop for tap metering.
     float tx=.5f*(1-crop.x),ty=.5f*(1-crop.y);

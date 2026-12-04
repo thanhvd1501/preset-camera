@@ -13,6 +13,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.LinearSnapHelper
 import androidx.recyclerview.widget.RecyclerView
 import com.presetcam.R
 import com.presetcam.camera.*
@@ -32,6 +33,7 @@ class CameraActivity : Activity(), SurfaceHolder.Callback, DisplayManager.Displa
     private val main = Handler(Looper.getMainLooper())
     private val repo by lazy { PresetRepository(applicationContext) }
     private val adapter = PresetBarAdapter { select(it) }
+    private val presetSnap = LinearSnapHelper()
     private val pills = Filters()
     private var items = emptyList<PresetItem>()
     private var groups = emptyList<String>()
@@ -62,6 +64,8 @@ class CameraActivity : Activity(), SurfaceHolder.Callback, DisplayManager.Displa
     private var lastPhoto: Uri? = null
     private var dirty = false
     private var prefetched = -1
+    private var tilePaths: List<String> = emptyList()
+    private var tileBounds: List<Int> = emptyList()
     private val saveSelection = Runnable { flushSelection() }
     private val tick = object : Runnable {
         override fun run() {
@@ -87,8 +91,9 @@ class CameraActivity : Activity(), SurfaceHolder.Callback, DisplayManager.Displa
             controls.forEachIndexed { index, id ->
                 val v = findViewById<View>(id)
                 val lp = v.layoutParams as FrameLayout.LayoutParams
-                lp.leftMargin = safe.left; lp.rightMargin = safe.right
-                if (index == 0) lp.topMargin = safe.top else lp.bottomMargin = margins[index] + safe.bottom
+                val gutter = if (id == R.id.adjustments) dp(12) else 0
+                lp.leftMargin = safe.left + gutter; lp.rightMargin = safe.right + gutter
+                if (index == 0) lp.topMargin = safe.top + dp(6) else lp.bottomMargin = margins[index] + safe.bottom
                 v.layoutParams = lp
             }
             insets
@@ -100,14 +105,29 @@ class CameraActivity : Activity(), SurfaceHolder.Callback, DisplayManager.Displa
         displays = requireNotNull(getSystemService(DisplayManager::class.java))
         finder.holder.addCallback(this)
         bar = horizontal(R.id.presets, adapter)
+        bar.clipToPadding = false
+        bar.addOnLayoutChangeListener { _, l, _, r, _, oldL, _, oldR, _ ->
+            if (r - l != oldR - oldL) {
+                val card = resources.getDimensionPixelSize(R.dimen.preset_card_width)
+                val margin = resources.getDimensionPixelSize(R.dimen.preset_card_side_margin)
+                val edge = ((r - l - card) / 2 - margin).coerceAtLeast(0)
+                bar.setPadding(edge, 0, edge, 0)
+                val position = adapter.items.indexOfFirst { it.path == path }
+                if (position >= 0) centerPreset(position)
+            }
+        }
+        presetSnap.attachToRecyclerView(bar)
         horizontal(R.id.filters, pills)
         bar.addOnScrollListener(object : RecyclerView.OnScrollListener() {
-            override fun onScrollStateChanged(rv: RecyclerView, newState: Int) {
-                if (newState != RecyclerView.SCROLL_STATE_IDLE) return
-                val manager = rv.layoutManager as LinearLayoutManager
-                prefetch((manager.findFirstVisibleItemPosition() + manager.findLastVisibleItemPosition()) / 2)
+            override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
+                updatePreviewTiles()
+                if (dx == 0 || !foreground || !presented) return
+                val center = presetSnap.findSnapView(rv.layoutManager ?: return) ?: return
+                val position = rv.getChildAdapterPosition(center)
+                adapter.items.getOrNull(position)?.let { applyPreset(it, position) }
             }
         })
+        bar.viewTreeObserver.addOnGlobalLayoutListener(::updatePreviewTiles)
         gestures = ViewfinderGestureHandler(overlay, ::swipe, {
             overlay.before = it; live()
         }, { x, y ->
@@ -260,9 +280,11 @@ class CameraActivity : Activity(), SurfaceHolder.Callback, DisplayManager.Displa
             row.addView(TextView(this).apply {
                 text = getString(R.string.zoom, lens.ratio)
                 tag = lens
+                setBackgroundResource(R.drawable.bg_filter)
+                setTextColor(android.graphics.Color.WHITE)
                 gravity = Gravity.CENTER
                 setOnClickListener { camera?.select(lens) }
-            }, dp(50), -1)
+            }, LinearLayout.LayoutParams(dp(50), -1).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) })
         }
         highlightLens()
         findViewById<View>(R.id.flash).isEnabled = availableFlash
@@ -281,9 +303,9 @@ class CameraActivity : Activity(), SurfaceHolder.Callback, DisplayManager.Displa
             if (lens.cameraId == current.cameraId && lens.physicalId == current.physicalId && delta < distance) {
                 nearest = view; distance = delta
             }
-            view.alpha = .55f
+            view.isSelected = false
         }
-        nearest?.alpha = 1f
+        nearest?.isSelected = true
     }
 
     private fun reload() {
@@ -295,11 +317,9 @@ class CameraActivity : Activity(), SurfaceHolder.Callback, DisplayManager.Displa
                 items = snapshot
                 groups = items.filterNot { it.hidden }.map { it.collection }.distinct()
                 if (collection !in groups) collection = null
+                val selectionRemoved = path != null && items.none { it.path == path && !it.hidden }
                 filter()
-                if (path != null && items.none { it.path == path && !it.hidden }) {
-                    select(PresetSelection.original)
-                    flushSelection()
-                }
+                if (selectionRemoved) flushSelection()
             }
         }
     }
@@ -310,7 +330,8 @@ class CameraActivity : Activity(), SurfaceHolder.Callback, DisplayManager.Displa
         pills.notifyDataSetChanged()
         prefetched = -1
         val position = adapter.items.indexOfFirst { it.path == path }.coerceAtLeast(0)
-        bar.scrollToPosition(position)
+        centerPreset(position)
+        if (presented) applyPreset(adapter.items[position], position)
         prefetch(position)
     }
     private class Pill(val label: TextView) : RecyclerView.ViewHolder(label)
@@ -337,17 +358,56 @@ class CameraActivity : Activity(), SurfaceHolder.Callback, DisplayManager.Displa
             overlay.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); select(it)
         }
     }
+    private fun centerPreset(position: Int) {
+        bar.stopScroll()
+        (bar.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(position, 0)
+    }
     private fun select(item: PresetItem) {
         if (!presented) return
-        val old = adapter.items.indexOfFirst { it.path == path }
+        val position = adapter.items.indexOf(item)
+        if (position < 0) return
+        centerPreset(position)
+        applyPreset(item, position)
+    }
+    private fun applyPreset(item: PresetItem, position: Int) {
+        if (path == item.path) return
         path = item.path
         camera?.preset(path)
         adapter.selected = path
-        if (old >= 0) adapter.notifyItemChanged(old)
-        val position = adapter.items.indexOf(item)
-        if (position >= 0) { adapter.notifyItemChanged(position); bar.scrollToPosition(position); prefetch(position) }
+        for (i in 0 until bar.childCount) {
+            val holder = bar.getChildViewHolder(bar.getChildAt(i)) as PresetBarAdapter.Holder
+            holder.highlight(holder.bindingAdapterPosition == position)
+        }
+        prefetch(position)
         overlay.label(item.name)
         scheduleSave()
+    }
+    private fun updatePreviewTiles() {
+        val controller = camera ?: return
+        if (!foreground || !presented || finder.width == 0 || finder.height == 0) return
+        val surface = finder.holder.surfaceFrame
+        if (surface.isEmpty) return
+        val scaleX = surface.width().toFloat() / finder.width
+        val scaleY = surface.height().toFloat() / finder.height
+        val paths = ArrayList<String>()
+        val bounds = ArrayList<Int>()
+        val left = bar.left - finder.left
+        bounds.add((left * scaleX).roundToInt())
+        bounds.add(((left + bar.width) * scaleX).roundToInt())
+        for (i in 0 until bar.childCount) {
+            val child = bar.getChildAt(i)
+            val item = adapter.items.getOrNull(bar.getChildAdapterPosition(child)) ?: continue
+            if (child.right <= 0 || child.left >= bar.width || child.width == 0 || child.height == 0) continue
+            paths.add(item.path.orEmpty())
+            bounds.add(((left + child.left) * scaleX).roundToInt())
+            bounds.add(((bar.top - finder.top + child.top) * scaleY).roundToInt())
+            bounds.add((child.width * scaleX).roundToInt())
+            bounds.add((child.height * scaleY).roundToInt())
+        }
+        if (paths == tilePaths && bounds == tileBounds) return
+        tilePaths = paths
+        tileBounds = bounds
+        controller.previewTiles(paths.toTypedArray(), bounds.toIntArray())
     }
     private fun prefetch(index: Int) {
         if (index == prefetched || !presented) return
@@ -431,6 +491,8 @@ class CameraActivity : Activity(), SurfaceHolder.Callback, DisplayManager.Displa
     private fun stopCamera() {
         epoch++
         presented = false
+        tilePaths = emptyList()
+        tileBounds = emptyList()
         camera?.let { retiring = it; it.closeAndAwait() }
         camera = null
         pipeline?.close(); pipeline = null

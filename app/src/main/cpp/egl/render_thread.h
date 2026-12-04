@@ -13,9 +13,16 @@
 #include <string>
 #include <thread>
 #include <utility>
+#include <vector>
 
 namespace presetcam {
 using Input=std::unique_ptr<ASurfaceTexture,decltype(&ASurfaceTexture_release)>;
+struct PreviewTile {
+    std::string path;
+    int x{},top{},width{},height{};
+    GLuint texture{};
+    PlutHeader header{};
+};
 
 // Owner stops callers before destruction. Synchronous surface operations run on a lifecycle worker.
 class RenderThread {
@@ -33,6 +40,7 @@ public:
     void cameraRotation(int degrees) { rotation_.store(degrees); redraw(); }
     void params(float intensity,float ev,float temp,int aspect,bool mirror,bool before);
     void preset(std::string path,bool prefetch);
+    void previewTiles(std::vector<PreviewTile> tiles,int clipLeft,int clipRight);
     // Stable from successful start until shutdown. Join sharing workers before destruction.
     const EglCore& eglCore() const { return egl_; }
 private:
@@ -52,6 +60,8 @@ private:
     void publishMap(const FocusMap&);
     EglCore egl_;
     LutCache lut_;
+    std::vector<PreviewTile> tiles_;
+    int clipLeft_=0,clipRight_=0;
     std::string cacheDir_;
     GLuint oes_=0,program_=0;
     struct {

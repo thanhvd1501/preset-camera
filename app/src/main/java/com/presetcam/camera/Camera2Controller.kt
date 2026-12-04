@@ -123,6 +123,7 @@ class Camera2Controller(context: Context, private val message: (String)->Unit,
     val lastPreset get() = renderer.preset
     fun preset(path: String?) = renderer.select(path)
     fun prefetch(paths: Array<String>) = renderer.prefetch(paths)
+    fun previewTiles(paths: Array<String>, bounds: IntArray) = renderer.previewTiles(paths, bounds)
     fun live(amount: Float, ev: Float, temp: Float, mode: Int, before: Boolean) {
         evDelta = ev; tempDelta = temp; aspect = mode
         renderer.live(amount, ev, temp, mode, before)

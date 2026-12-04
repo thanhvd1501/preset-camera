@@ -1,6 +1,28 @@
 #include "lut_cache.h"
 
 namespace presetcam {
+static void allocateLut(GLuint id) {
+    glBindTexture(GL_TEXTURE_3D,id);
+    glTexStorage3D(GL_TEXTURE_3D,1,GL_RGBA8,33,33,33);
+    for (auto wrap : {GL_TEXTURE_WRAP_S,GL_TEXTURE_WRAP_T,GL_TEXTURE_WRAP_R})
+        glTexParameteri(GL_TEXTURE_3D,wrap,GL_CLAMP_TO_EDGE);
+    for (auto filter : {GL_TEXTURE_MIN_FILTER,GL_TEXTURE_MAG_FILTER})
+        glTexParameteri(GL_TEXTURE_3D,filter,GL_LINEAR);
+}
+
+GLuint loadPreviewLut(const std::string& path, PlutHeader& header) {
+    GLuint id=0;
+    bool ok=mapped(fs::u8path(path),PLUT_TOTAL_BYTES,[&](View bytes) {
+        if (!validPlut(bytes,header)) return false;
+        glGenTextures(1,&id);
+        allocateLut(id);
+        glTexSubImage3D(GL_TEXTURE_3D,0,0,0,0,33,33,33,GL_RGBA,GL_UNSIGNED_BYTE,bytes.data()+sizeof(header));
+        return glGetError()==GL_NO_ERROR;
+    });
+    if (!ok) { glDeleteTextures(1,&id); header={}; return 0; }
+    return id;
+}
+
 bool LutCache::initialize() {
     for (int b=0;b<33;++b) for (int g=0;g<33;++g) for (int r=0;r<33;++r) {
         auto* voxel=&identity_.pixels[offset(r,g,b)];
@@ -10,14 +32,7 @@ bool LutCache::initialize() {
         voxel[3]=255;
     }
     glGenTextures(ids_.size(),ids_.data());
-    for (GLuint id : ids_) {
-        glBindTexture(GL_TEXTURE_3D,id);
-        glTexStorage3D(GL_TEXTURE_3D,1,GL_RGBA8,33,33,33);
-        for (auto wrap : {GL_TEXTURE_WRAP_S,GL_TEXTURE_WRAP_T,GL_TEXTURE_WRAP_R})
-            glTexParameteri(GL_TEXTURE_3D,wrap,GL_CLAMP_TO_EDGE);
-        for (auto filter : {GL_TEXTURE_MIN_FILTER,GL_TEXTURE_MAG_FILTER})
-            glTexParameteri(GL_TEXTURE_3D,filter,GL_LINEAR);
-    }
+    for (GLuint id : ids_) allocateLut(id);
     if (glGetError()!=GL_NO_ERROR) return false;
     active_=load("",-1);
     return active_>=0;

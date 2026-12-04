@@ -42,6 +42,7 @@ object NativeBridge {
     external fun nativeRendererSetPreset(handle: Long, plutPath: String?)
 
     external fun nativeRendererPrefetchPresets(handle: Long, plutPaths: Array<String>)
+    external fun nativeRendererSetPreviewTiles(handle: Long, paths: Array<String>, bounds: IntArray)
 
     external fun nativeRendererSetParams(
         handle: Long,

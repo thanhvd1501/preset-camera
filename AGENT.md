@@ -178,6 +178,7 @@ Toàn bộ giao tiếp Kotlin ↔ C++ đi qua một đối tượng duy nhất `
   * `nativeRendererOnFrameAvailable(handle: Long, texMatrix: FloatArray, timestampNs: Long)` — tương thích caller cũ, chỉ báo frame. NDK cung cấp matrix và timestamp của đúng ảnh đã latch.
   * `nativeRendererSetPreset(handle: Long, plutPath: String?)` *(null = ảnh gốc)*
   * `nativeRendererPrefetchPresets(handle: Long, plutPaths: Array<String>)` *(nạp trước vào LRU Pool)*
+  * `nativeRendererSetPreviewTiles(handle: Long, paths: Array<String>, bounds: IntArray)` — Vẽ các preset đang thấy bằng cùng frame OES. Path rỗng là Original. Hai số đầu là biên cắt trái/phải của thanh; tiếp theo là x, y, rộng, cao theo pixel surface, gốc trên trái, cho từng path.
   * `nativeRendererSetParams(handle: Long, intensity: Float, evDelta: Float, tempDelta: Float, aspectMode: Int, mirrorX: Boolean, compareOriginal: Boolean)`
   * `nativeRendererFocusUv(handle: Long, x: Float, y: Float): FloatArray?` — tọa độ view chuẩn hóa gốc trên trái, trả UV sensor theo ma trận của frame đã present hoặc null ngoài viewport.
   * `nativeRendererDestroy(handle: Long)`

@@ -4,6 +4,7 @@
 #include <GLES3/gl3.h>
 
 namespace presetcam {
+GLuint loadPreviewLut(const std::string& path, PlutHeader& header);
 class LutCache {
 public:
     bool initialize();

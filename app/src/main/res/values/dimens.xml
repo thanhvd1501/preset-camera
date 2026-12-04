@@ -1,0 +1,5 @@
+<resources>
+    <dimen name="preset_card_width">96dp</dimen>
+    <dimen name="preset_card_height">64dp</dimen>
+    <dimen name="preset_card_side_margin">6dp</dimen>
+</resources>
