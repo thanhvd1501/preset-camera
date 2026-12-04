@@ -2,12 +2,17 @@
 #include "egl_core.h"
 #include "gl/lut_cache.h"
 #include <android/surface_texture.h>
+#include <array>
 #include <atomic>
 #include <condition_variable>
+#include <cstdint>
 #include <deque>
 #include <functional>
+#include <memory>
 #include <mutex>
+#include <string>
 #include <thread>
+#include <utility>
 
 namespace presetcam {
 using Input=std::unique_ptr<ASurfaceTexture,decltype(&ASurfaceTexture_release)>;

@@ -1,7 +1,9 @@
 #include "render_thread.h"
 #include "gl/shader_cache.h"
 #include <GLES2/gl2ext.h>
+#include <algorithm>
 #include <cerrno>
+#include <cmath>
 #include <poll.h>
 #include <sys/eventfd.h>
 #include <unistd.h>

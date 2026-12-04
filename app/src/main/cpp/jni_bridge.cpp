@@ -1,5 +1,16 @@
 #include <jni.h>
+#include <algorithm>
+#include <atomic>
 #include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <string_view>
+#include <thread>
+#include <utility>
+#include <vector>
 #include <android/hardware_buffer_jni.h>
 #include <unordered_map>
 #include "capture/hardware_capture.h"

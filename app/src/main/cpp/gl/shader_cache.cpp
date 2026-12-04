@@ -3,7 +3,11 @@
 #include "renderer_policy.h"
 #include "cache/storage.h"
 #include <android/log.h>
+#include <cstdint>
+#include <cstring>
 #include <mutex>
+#include <string_view>
+#include <vector>
 
 namespace presetcam {
 namespace {

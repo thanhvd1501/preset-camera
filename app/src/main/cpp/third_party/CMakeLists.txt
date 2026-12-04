@@ -1,3 +1,6 @@
+if(NOT DEFINED CMAKE_POLICY_VERSION_MINIMUM)
+    set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
+endif()
 include(FetchContent)
 include(ExternalProject)
 
@@ -7,7 +10,12 @@ function(presetcam_source name repo tag)
         set(${name}_source "${CMAKE_CURRENT_SOURCE_DIR}/${name}" PARENT_SCOPE)
         return()
     endif()
-    FetchContent_Declare(${name} URL "https://github.com/${repo}/archive/refs/tags/${tag}.tar.gz")
+    # Android pins CMake 3.22.1. The timestamp option was introduced in 3.24.
+    if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.24)
+        set(timestamp_option DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+    endif()
+    FetchContent_Declare(${name} URL "https://github.com/${repo}/archive/refs/tags/${tag}.tar.gz"
+        ${timestamp_option})
     FetchContent_GetProperties(${name})
     if(NOT ${name}_POPULATED)
         FetchContent_Populate(${name})
@@ -48,6 +56,7 @@ ExternalProject_Add(jpeg_project
     DOWNLOAD_COMMAND ""
     UPDATE_COMMAND ""
     CMAKE_ARGS
+        "-DCMAKE_POLICY_VERSION_MINIMUM=${CMAKE_POLICY_VERSION_MINIMUM}"
         "-DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}"
         "-DCMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE}"
         "-DCMAKE_MAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}"

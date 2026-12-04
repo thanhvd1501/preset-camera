@@ -9,7 +9,11 @@
 #include <GLES2/gl2ext.h>
 #include <android/log.h>
 #include <pthread.h>
+#include <algorithm>
 #include <climits>
+#include <cstring>
+#include <memory>
+#include <vector>
 
 namespace presetcam {
 namespace {

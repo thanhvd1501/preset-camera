@@ -92,9 +92,10 @@ jobs:
             K_PASS="$KEY_PASSWORD"
           else
             echo "Chưa cấu hình Secrets keystore -> tự tạo keystore tạm để cài thử"
-            KS_PASS="presetcam123"
+            KS_PASS="$(openssl rand -hex 32)"
+            echo "::add-mask::$KS_PASS"
             ALIAS="presetcam"
-            K_PASS="presetcam123"
+            K_PASS="$KS_PASS"
             keytool -genkey -v -keystore /tmp/release.jks \
               -keyalg RSA -keysize 2048 -validity 10000 -alias "$ALIAS" \
               -storepass "$KS_PASS" -keypass "$K_PASS" \

@@ -143,7 +143,7 @@ class CameraActivity : Activity(), SurfaceHolder.Callback, DisplayManager.Displa
             setOnClickListener {
                 flash = FlashMode.entries[(flash.ordinal + 1) % 3]
                 camera?.flash(flash); flashState()
-                overlay.label("Flash " + flash.name)
+                this@CameraActivity.overlay.label("Flash " + flash.name)
             }
         }
         findViewById<Button>(R.id.aspect).setOnClickListener {
@@ -172,7 +172,7 @@ class CameraActivity : Activity(), SurfaceHolder.Callback, DisplayManager.Displa
             setOnLongClickListener {
                 mirror = !mirror
                 camera?.selfieMirror(mirror)
-                overlay.label(if (mirror) "Gương selfie bật" else "Gương selfie tắt")
+                this@CameraActivity.overlay.label(if (mirror) "Gương selfie bật" else "Gương selfie tắt")
                 true
             }
         }
