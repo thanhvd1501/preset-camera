@@ -1,0 +1,11 @@
+<resources>
+    <style name="CameraTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#101010</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:colorAccent">#86DFBF</item>
+    </style>
+    <style name="PresetManagerTheme" parent="CameraTheme">
+        <item name="android:windowIsTranslucent">true</item>
+    </style>
+</resources>

@@ -1,0 +1,9 @@
+/.gradle/
+/.kotlin/
+/.idea/
+/local.properties
+**/build/
+**/.cxx/
+/app/src/main/cpp/third_party/pugixml/
+/app/src/main/cpp/third_party/miniz/
+/app/src/main/cpp/third_party/libjpeg-turbo/

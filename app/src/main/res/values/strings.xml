@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">PresetCam</string>
+    <string name="viewfinder">Khung ngắm</string>
+    <string name="lens">Ống kính</string>
+    <string name="front">Trước</string>
+    <string name="zoom">%1$.1fx</string>
+    <string name="shutter">Chụp</string>
+    <string name="camera_permission">Chạm để cấp quyền camera</string>
+</resources>
