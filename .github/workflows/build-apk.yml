@@ -14,7 +14,7 @@ on:
           - release
           - both
       run_tests:
-        description: "Chạy C++ Host Tests & JVM Unit Tests trước khi build"
+        description: "Run C++ Host Tests & JVM Unit Tests trước khi build"
         type: boolean
         default: true
 
@@ -44,14 +44,14 @@ jobs:
             sudo apt-get update && sudo apt-get install -y ninja-build
           fi
 
-      - name: 5. Chạy 4 bộ C++ Host Tests (CTest)
+      - name: 5. Run 4 set C++ Host Tests (CTest)
         if: ${{ github.event_name == 'push' || inputs.run_tests }}
         run: |
-          cmake -S app/src/main/cpp -B build-host -G Ninja
+          cmake -S app/src/main/cpp -B build-host -G Ninja -DCMAKE_POLICY_VERSION_MINIMUM=3.5
           cmake --build build-host --parallel
           ctest --test-dir build-host --output-on-failure
 
-      - name: 6. Cài Android SDK API 35 & Build Tools 35.0.0
+      - name: 6. Install Android SDK API 35 & Build Tools 35.0.0
         run: |
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           set +o pipefail
@@ -59,18 +59,18 @@ jobs:
           set -o pipefail
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
 
-      - name: 7. Cấp quyền chạy cho gradlew
+      - name: 7. Add permission Run for gradlew
         run: chmod +x gradlew
 
-      - name: 8. Chạy JVM Unit Tests
+      - name: 8. Run JVM Unit Tests
         if: ${{ github.event_name == 'push' || inputs.run_tests }}
         run: ./gradlew testDebugUnitTest --stacktrace
 
-      - name: 9. Đóng gói APK bản Debug
+      - name: 9. Install APK version Debug
         if: ${{ github.event_name == 'push' || inputs.build_type == 'debug' || inputs.build_type == 'both' }}
         run: ./gradlew assembleDebug --stacktrace
 
-      - name: 10. Đóng gói & Ký APK bản Release (R8 + -O3 + 16 KB align)
+      - name: 10. Install & Sign APK version Release (R8 + -O3 + 16 KB align)
         if: ${{ inputs.build_type == 'release' || inputs.build_type == 'both' }}
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -118,7 +118,7 @@ jobs:
           unzip -l "$SIGNED_APK" | grep "\.so"
           ls -lh "$SIGNED_APK"
 
-      - name: 11. Lưu file APK Debug vào Artifacts
+      - name: 11. Save file APK Debug into Artifacts
         if: ${{ github.event_name == 'push' || inputs.build_type == 'debug' || inputs.build_type == 'both' }}
         uses: actions/upload-artifact@v4
         with:
@@ -126,7 +126,7 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 14
 
-      - name: 12. Lưu file APK Release vào Artifacts
+      - name: 12. Save file APK Release into Artifacts
         if: ${{ inputs.build_type == 'release' || inputs.build_type == 'both' }}
         uses: actions/upload-artifact@v4
         with:
